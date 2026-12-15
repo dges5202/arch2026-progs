@@ -1,4 +1,63 @@
-# arch2026-progs
+# Assignment 2: four bare-metal RV32I programs, hand-optimized
+
+Coursework for Computer Architecture (Fall 2026, National Cheng Kung University,
+instructor Jim Huang), Assignment 2. This fork of
+[sysprog21/arch2026-progs](https://github.com/sysprog21/arch2026-progs) holds my
+C and hand-written RV32I assembly for the four programs under `src/`; the grading
+framework below is the instructor's. Full write-up:
+[HackMD](https://hackmd.io/@dges5202/arch2026-homework2) (source in
+[`notes/hackmd.md`](notes/hackmd.md)).
+
+### 中文摘要
+
+成功大學 2026 秋季「計算機結構」作業二。在 rv32emu 系統模擬下，以只有 RV32I（無乘除法、無浮點）的
+裸機環境實作四個程式，每個都有 C 版和手寫組語版，組語必須比 GCC 四種最佳化等級中最好的還快。
+重點是魔術方塊求解器：IDA* 搭配六個對稱視角的 pattern database，經過約 35 輪量測驅動的優化，
+2,644 個最難狀態的平均指令數比 `gcc -O3` 少 3.1 倍，並在 Ripes 5 級管線上把 CPI 從 1.36 降到 1.18。
+
+## Results
+
+All four programs pass the course grader. Instruction counts are from rv32emu, where one
+cycle is one retired instruction; pipeline figures are from Ripes' 5-stage `RV32_5S` model.
+
+| Program | What it is | My assembly against the best GCC build |
+| :--- | :--- | :--- |
+| `rubik` | optimal 2×2×2 cube solver, ported from [Assignment 1](https://github.com/dges5202/minirubik) | **3.13× fewer instructions** than `-O3` (mean over all 2,644 distance-11 states: 424,945 vs 1,329,330); worst case 2.05 M against a 7.5 M budget; code and data 112,177 bytes of 128 KiB |
+| `bf16` | BFloat16 narrowing, multiply and square root on bit patterns | `mul` 1.03×, `sqrt` 1.08× faster; `.text` 704 B vs 872 B |
+| `gcd` | binary (Stein) GCD on unsigned 32-bit | gcd-only work over the six Quiz pairs cut from 652 to 400 instructions (−39%) |
+| `fixed` | bitwise adders and Q11.20 fixed-point multiply | `q_mul` **1.45×** faster; `.text` 216 B vs 348 B |
+
+### What I did on `rubik`
+
+- **Search:** IDA* whose lower bound is the maximum over six symmetric views of one
+  pattern database (`s`, `s⁻¹`, `σ(s)`, `σ²(s)`, `s⁻¹∘σ`, `s⁻¹∘σ²`), checked in a
+  "waterfall" that stops at the first view that prunes.
+- **About 35 measured versions** (v1 to V6.a), each recorded with instruction count,
+  Ripes cycles and CPI, and code size: the mean over the hardest states fell from
+  824,948 to 424,945 instructions. Regressions were bisected, for example v2's +10%
+  came from the order of the views, not the two changes made with it.
+- **Pipeline work:** load-use slots filled across the hot path, the common case laid
+  out to fall through, and loops unrolled where Ripes showed stalls; CPI on
+  `RV32_5S` went from 1.36 to 1.18.
+- **Why the compiler loses:** GCC gets lower CPI (1.11) but executes 3× as many
+  instructions, because it cannot invent the waterfall, the one-quarter-turn sibling
+  update or the pinned registers. The analysis is in section 1.3 of the write-up.
+
+### Where things are
+
+| Path | Content |
+| :--- | :--- |
+| `src/<program>/` | graded C (`<program>.c`) and assembly (`<program>.S`) |
+| `notes/hackmd.md` | the write-up published on HackMD |
+| `notes/rubik/` | solver data layout, first benchmarks, view-order experiments, raw results |
+| `notes/gcd/`, `notes/fixed/` | per-program benchmark logs |
+
+Earlier experiments (the GCD and fixed-point optimization history linked from the
+write-up) are in [2026-hw2-baremetal](https://github.com/dges5202/2026-hw2-baremetal).
+
+---
+
+# Original project: arch2026-progs
 
 Grading framework for [Assignment 2: Complete Applications](https://hackmd.io/@sysprog/2026-arch-homework2).
 Four bare-metal RV32I programs run on [rv32emu](https://github.com/sysprog21/rv32emu) in system emulation, each
